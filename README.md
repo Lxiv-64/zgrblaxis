@@ -114,6 +114,44 @@ Example — layout 250×250, working field 100×100 (3×3 cells):
 
 At the end of a pass SplitMark2 returns the axes to the start position automatically.
 
+## Choosing the Split Size (table travel and laser field)
+
+The table position for every part equals the **document coordinate of the cell centre**; the work zero (G92,
+**Zero here**) is the document point (0, 0). SplitMark2 builds the grid over the layout bounding box (bbox):
+
+- cells per axis `n = ceil(Size / Split Size)` (minimum 1); the cell **centres** span `(n − 1) · Split Size`
+  and are centred on the bbox centre;
+- so the table travel needed for a layout of size `W` is `(n − 1) · S` (≈ `W − S`) — a **smaller** Split Size
+  does not save travel, it increases it (the extreme cell centres come closer to the layout edges);
+- every cell must fit into the laser field: `Split Size ≤ field size` (110 × 110 on the reference stand).
+
+How to avoid running out of travel:
+
+1. **Put the work zero in the middle of the layout** — place the drawing in the document so that the document
+   origin (0, 0) is the layout centre, and press **Zero here** with the laser field centre over that point.
+   Then the table travels `±(n − 1) · S / 2` — at most ±W/2 for any Split Size: for a 130 × 130 layout only
+   ±65 mm. This is the recommended way.
+2. Or, if the document origin is the layout corner (bbox 0 … W) and **Zero here** is at that corner, all cell
+   coordinates are positive: `W/2 ± (n − 1) · S / 2`. Then check **Travel limits** (and the real table travel
+   from that point): for 130 × 130 and limits ±125 — Split 5 → 2.5 … 127.5 (out of limits), Split 20 → 5 … 125
+   (exactly at the limit), Split 50 → 15 … 115.
+3. Keep `LimitMin`/`LimitMax` equal to the real physical travel of the table measured from the point where the
+   zero is set — the plugin can only guard what you configured.
+
+Example: layout 130 × 130, field 110, limits ±125, zero at the bbox corner (bbox 0 … 130):
+
+| Split Size | cells per axis | parts | cell centres | max coordinate | fits |
+|---|---|---|---|---|---|
+| 5 | 26 | 676 | 2.5 … 127.5 | 127.5 | **no** (out of limits) |
+| 10 | 13 | 169 | 5 … 125 | 125 | at the limit |
+| 20 | 7 | 49 | 5 … 125 | 125 | at the limit |
+| 25 | 6 | 36 | 2.5 … 127.5 | 127.5 | **no** |
+| 50 | 3 | 9 | 15 … 115 | 115 | yes |
+| 110 | 2 | 4 | 10 … 120 | 120 | yes |
+
+`n = ceil(W / S)` makes the travel non-monotonic in `S` (Split 20 → 7 cells, Split 25 → 6 cells, different
+spans). With the zero in the layout centre every row fits (±62.5 max).
+
 ## Using SplitMark2
 
 - All native SplitMark2 settings work as usual (`Split Size X/Y`, `Force split`, `Force all split`,

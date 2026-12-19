@@ -6,6 +6,20 @@ instead of the laser board (LMC) axis outputs.
 **Download:** see the **Releases** page of this repository (zip package with the plugin, configuration template and
 documentation).
 
+## What's new in 0.2
+
+- **Homing / limit switches (optional, `UseHoming=1`)** — `$H` on connect or on the vendor "Axis must be homed"
+  prompt; new **Home now ($H)** button in the ZGrblAxis dialog; the homed point becomes the work zero.
+- **Diagonal moves (`CombineMoves=1`)** — the Y-then-X table step can be merged into one `G1 X.. Y..` move.
+- **Vendor position buttons work** — `Special pos`, `Origin`, `Goto special position when finish`, `Special motion`.
+- **Abort dialog (`AbortPrompt=1`)** — after Esc you are asked whether to return the table to the origin
+  (Yes / No / Cancel = home + return).
+- **Fixes** — after an interrupted job the next Mark no longer shifts; the first **Zero here** no longer moves the
+  table to the centre; jog buttons respect **Invert**; manual steps with `CombineMoves=1` respond immediately; the
+  ini file keeps readable comments after saving from the dialog.
+
+Full list: the release notes of **v0.2** on the Releases page.
+
 ---
 
 ## Why
@@ -30,7 +44,7 @@ to an external GRBL controller over a serial (USB) port:
   > If your EzCad2 installation does not have it (some sellers do not bundle it), you can find it on the internet
   > (search for "SplitMark2 EzCad2 plugin") and copy `Splitmark2.plg` into the EzCad2 `plug` folder.
 - An extension table driven by **GRBL 1.1** over USB serial (e.g. GRBL board on X/Y/Z steppers), connected to the PC.
-- No limit switches are required (homing switches are not used yet).
+- No limit switches are required (optional homing is supported: `UseHoming=1`, see below).
 
 ## Installation
 
@@ -48,7 +62,8 @@ Open **`Laser → GrblAxis`**. The window has these blocks:
 - **Connection** — `Port` (`AUTO` finds the controller automatically, or choose a COM port manually), **Find GRBL**
   button, `DeviceId`/`Vid`/`Pid` (optional identification, filled automatically when a port is chosen),
   `Speed, mm/min` (table traverse speed, e.g. 1000–1500 for testing), `Baud` (115200),
-  "Zero at current point (G92)" — treat the current table position as zero on connect;
+  "Center on connect (G53+G92)" — on connect drive to the table "center" (GRBL machine zero by default; the
+  "Zero here" point for the current session once you pressed it) and set the work frame;
   "Homing ($H…)" — leave off (for hardware with limit switches).
 - **Axes** — `LMC axis 0 → logical` / `LMC axis 1 → logical` (what logical axis 0=X, 1=Y, 2=Z each physical axis
   drives), **GRBL letters** (which axis of your GRBL controller moves for logical X/Y/Z, e.g. `X` and `Z` if your
@@ -57,8 +72,9 @@ Open **`Laser → GrblAxis`**. The window has these blocks:
 - **Travel limits** — software limits per axis in mm from zero. A move beyond a limit is not sent and the job is
   aborted with a message.
 - **Start shift** — numeric shift of the start point (mm, machine coordinates).
-- **Jog / tests** — step size, `X− X+ Y− Y+` manual moves, **Zero here (G92)** (make the current position zero),
-  **Go center (G53)** (go to machine zero and restore the frame), `Test X/Y +5→0`, "Verbose log".
+- **Jog / tests** — step size, `X− X+ Y− Y+` manual moves, **Zero here (G92)** (make the current position the work
+  zero and the session "center"), **Go center (G53)** (go to the "center" and restore the frame), `Test X/Y +5→0`,
+  "Verbose log".
 - Buttons: **GRBL settings ($$)…**, **Open SplitMark2**, **Save** (writes `ZGrblAxis.ini`, window stays open),
   **Close**.
 
@@ -87,6 +103,13 @@ Example — layout 250×250, working field 100×100 (3×3 cells):
      (usually the layout centre if the drawing is centred) and press **Zero here (G92)**;
    - or keep the zero at the machine centre (`Go center (G53)`, also done automatically on connect) and enter
      **Start shift** in mm — the job is shifted in machine coordinates.
+
+   **Zero here** is session-scoped: it makes the current point both the work zero (G92) and the table "center" —
+   after it **Go center (G53)** and auto-center on connect lead to that point (the point is kept in plugin memory
+   only: without homing, after an EzCad restart the "center" is the GRBL reset position again — press the
+   button once more). On the very first **Zero here** the GRBL port is opened **without** the center move.
+   With limit switches (`UseHoming=1`) the **Home now ($H)** button in the ZGrblAxis dialog runs the GRBL homing
+   cycle: the homed point becomes the work zero (G92 X0 Y0 Z0) and the new "center" (machine zero).
 4. Press **Save**.
 
 At the end of a pass SplitMark2 returns the axes to the start position automatically.
@@ -100,9 +123,19 @@ At the end of a pass SplitMark2 returns the axes to the start position automatic
   which repeats the entire job endlessly. The value applies to the current session; the ini key `RepeatN` is the
   default value shown when the dialog opens.
 - Start marking with **Mark (F2)**. Pressing **Esc** stops the whole job immediately.
-- Do not use the vendor `Origin`, `Special motion`, `Special pos`, `Goto special position when finish` buttons —
-  they do not work with a GRBL table (the click is ignored). **`Param (F3)`** opens ZGrblAxis settings instead.
-- `Light (F1)` is SplitMark2's own light aid, not marking; use `Mark (F2)` for real work.
+- If a job is interrupted (Esc), a dialog asks **"Marking was interrupted"**:
+  **Yes** — move the table back to the origin (work zero, 0/0);
+  **No** — leave the table where it stopped;
+  **Cancel** — home the machine (`$H`) and then return to the origin (the Cancel button is shown when `UseHoming=1`).
+  Set `AbortPrompt=0` to skip this dialog. If you answer **No**, the next job still starts from the right place —
+  the plugin compensates the shift automatically.
+- Vendor position buttons also work with a GRBL table:
+  **`Special pos`** and **`Origin`** open the vendor dialogs (X / Y / Z fields, plus *Set current position*) —
+  the values are stored and used as the special position and the mark origin;
+  **`Goto special position when finish`** — after the job the table goes to *Special pos* instead of the start point;
+  **`Special motion`** — the vendor menu (*Goto mark origin*, *Correct axis origin*, *Goto special position*, …).
+  **`Param (F3)`** opens ZGrblAxis settings instead of the vendor parameters.
+- `Light (F1)` is SplitMark2's own light aid, not marking; use **`Mark (F2)`** for real work.
 
 ## Configuration file (`ZGrblAxis.ini`)
 
@@ -123,8 +156,10 @@ comments are not preserved). `Key=Value`, inline comments after `;` or `#` are a
 | `ScaleX/Y/Z`, `OffsetX/Y/Z` | scale and offset, normally 1 and 0 | 1, 0 |
 | `ShiftX/Y/Z` | start point shift, mm | 0 |
 | `LimitMinX/MaxX/...` | software travel limits, mm from zero | ±80 |
-| `ZeroOnConnect` | on connect send `G92 X0 Y0 Z0` (current position = zero) | 1 |
-| `UseHoming` | on connect send `$H` (only with limit switches) | 0 |
+| `ZeroOnConnect` | on connect drive to the "center" (G53) and set the work frame; "center" = GRBL machine zero until **Zero here** (then that point, for the session) | 1 |
+| `UseHoming` | limit switches installed: home (`$H`) on connect and before homing requests; the homed point becomes work zero. Switch direction/inversion are configured in GRBL (`$22`, `$23`, `$5`) | 0 |
+| `CombineMoves` | 1 = merge the two per-axis moves of a table step into one diagonal `G1 X.. Y..`; 0 = one `G1` per axis | 0 |
+| `AbortPrompt` | 1 = after an interrupted job ask "return to the origin?" (Yes / No / Cancel = home + return) | 1 |
 | `SettleMs` | pause after the table stops before marking, ms | 50 |
 | `RepeatN` | default "repeat per segment" value | 1 |
 | `VerboseLog` | 1 = detailed `GrblAxis.log` for diagnostics | 0 |
@@ -142,7 +177,12 @@ comments are not preserved). `Key=Value`, inline comments after `;` or `#` are a
 
 - SplitMark2 (third-party plugin) must be installed — see Requirements above.
 - Tested with EzCad2 2.14.10 and 2.14.11. Other versions may not work.
-- Limit switches / homing are not supported yet.
+- Limit switches / homing: optional (`UseHoming=1`). The plugin only issues the GRBL homing cycle `$H` and takes the
+  homed position as work zero; switch wiring, direction and inversion are configured in GRBL (`$22`, `$23`, `$5`,
+  `$24`, `$25`). Which axes take part in the homing cycle is fixed in the GRBL firmware build (`HOMING_CYCLE_*` in
+  `config.h`): a stock 3-axis GRBL homes all three axes, so an axis without a switch must either be excluded by
+  rebuilding the firmware or its limit input must be wired/jumpered. Not tested on this bench (no switches) — check
+  it with your hardware before production use.
 - The plugin moves a physical table. Check directions and travel limits with small moves before real marking;
   machine and laser safety are the operator's responsibility.
 - The software is provided "as is", without any warranty.
